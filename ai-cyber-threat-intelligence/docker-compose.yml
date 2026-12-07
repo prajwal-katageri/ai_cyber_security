@@ -1,0 +1,29 @@
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////app/storage/cyberintel.db
+      UPLOAD_DIR: /app/storage/uploads
+      MODEL_DIR: /app/storage/models
+      REPORT_DIR: /app/storage/reports
+      CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+    ports: ["8000:8000"]
+    volumes: ["cti-storage:/app/storage"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000/api
+    ports: ["8080:80"]
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  cti-storage:

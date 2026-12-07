@@ -1,0 +1,27 @@
+pipeline {
+  agent any
+  stages {
+    stage('Backend tests') {
+      steps {
+        sh 'python -m venv .venv-ci && . .venv-ci/bin/activate && pip install -r backend/requirements.txt && cd backend && PYTHONPATH=. pytest -q'
+      }
+    }
+    stage('Frontend tests and build') {
+      steps {
+        dir('frontend') {
+          sh 'npm install'
+          sh 'npm test'
+          sh 'npm run build'
+        }
+      }
+    }
+    stage('Docker build checks') {
+      steps {
+        sh 'docker compose config -q'
+        sh 'docker build -t cti-backend-check ./backend'
+        sh 'docker build -t cti-frontend-check ./frontend'
+      }
+    }
+  }
+  post { always { cleanWs() } }
+}

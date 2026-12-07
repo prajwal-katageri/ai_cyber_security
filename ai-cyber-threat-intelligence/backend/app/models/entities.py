@@ -1,0 +1,160 @@
+from datetime import datetime, timezone
+from sqlalchemy import String, Integer, Float, Boolean, DateTime, Text, ForeignKey, JSON, Index, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.core.database import Base
+
+def utcnow(): return datetime.now(timezone.utc)
+class User(Base):
+    __tablename__="users"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    username: Mapped[str]=mapped_column(String(80), unique=True, index=True)
+    email: Mapped[str]=mapped_column(String(255), unique=True)
+    password_hash: Mapped[str]=mapped_column(String(255))
+    role: Mapped[str]=mapped_column(String(20), default="viewer")
+    is_active: Mapped[bool]=mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class Event(Base):
+    __tablename__="events"
+    __table_args__=(Index("ix_event_time_severity", "timestamp", "severity"),)
+    id: Mapped[int]=mapped_column(primary_key=True)
+    event_key: Mapped[str|None]=mapped_column(String(64), unique=True, nullable=True)
+    timestamp: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    source_ip: Mapped[str|None]=mapped_column(String(64), index=True)
+    destination_ip: Mapped[str|None]=mapped_column(String(64))
+    source_port: Mapped[int|None]=mapped_column(Integer)
+    destination_port: Mapped[int|None]=mapped_column(Integer)
+    protocol: Mapped[str|None]=mapped_column(String(32))
+    event_type: Mapped[str]=mapped_column(String(100), default="unknown", index=True)
+    username: Mapped[str|None]=mapped_column(String(120), index=True)
+    auth_result: Mapped[str|None]=mapped_column(String(30))
+    request_count: Mapped[int|None]=mapped_column(Integer)
+    bytes_sent: Mapped[int|None]=mapped_column(Integer)
+    duration: Mapped[float|None]=mapped_column(Float)
+    dataset_id: Mapped[int|None]=mapped_column(ForeignKey("datasets.id"), nullable=True)
+    source: Mapped[str]=mapped_column(String(40), default="api")
+    simulated: Mapped[bool]=mapped_column(Boolean, default=False)
+    severity: Mapped[str]=mapped_column(String(20), default="low")
+    threat_score: Mapped[float]=mapped_column(Float, default=0)
+    raw: Mapped[dict]=mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class Detection(Base):
+    __tablename__="detections"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    event_id: Mapped[int]=mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    method: Mapped[str]=mapped_column(String(20), index=True)
+    rule_name: Mapped[str|None]=mapped_column(String(120))
+    description: Mapped[str]=mapped_column(Text)
+    severity: Mapped[str]=mapped_column(String(20))
+    points: Mapped[float]=mapped_column(Float, default=0)
+    model_version: Mapped[str|None]=mapped_column(String(80))
+    anomaly_score: Mapped[float|None]=mapped_column(Float)
+    threshold: Mapped[float|None]=mapped_column(Float)
+    evidence: Mapped[dict]=mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class Incident(Base):
+    __tablename__="incidents"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    title: Mapped[str]=mapped_column(String(200))
+    description: Mapped[str]=mapped_column(Text)
+    severity: Mapped[str]=mapped_column(String(20), default="low")
+    threat_score: Mapped[float]=mapped_column(Float, default=0)
+    status: Mapped[str]=mapped_column(String(30), default="open", index=True)
+    assigned_to: Mapped[str|None]=mapped_column(String(80))
+    source_ip: Mapped[str|None]=mapped_column(String(64), index=True)
+    username: Mapped[str|None]=mapped_column(String(120))
+    first_seen: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+    event_count: Mapped[int]=mapped_column(Integer, default=1)
+    evidence_summary: Mapped[dict]=mapped_column(JSON, default=dict)
+    recommended_response: Mapped[str]=mapped_column(Text, default="Review the evidence and validate the activity with the system owner.")
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+class IncidentEvent(Base):
+    __tablename__="incident_events"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    incident_id: Mapped[int]=mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[int]=mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    correlation_reason: Mapped[str]=mapped_column(String(250))
+    __table_args__=(UniqueConstraint("incident_id","event_id",name="uq_incident_event"),)
+class IncidentNote(Base):
+    __tablename__="incident_notes"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    incident_id: Mapped[int]=mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    author: Mapped[str]=mapped_column(String(80))
+    note: Mapped[str]=mapped_column(Text)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class DetectionRule(Base):
+    __tablename__="detection_rules"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    name: Mapped[str]=mapped_column(String(120), unique=True)
+    description: Mapped[str]=mapped_column(Text)
+    enabled: Mapped[bool]=mapped_column(Boolean, default=True)
+    severity: Mapped[str]=mapped_column(String(20), default="medium")
+    conditions: Mapped[dict]=mapped_column(JSON, default=dict)
+    detection_count: Mapped[int]=mapped_column(Integer, default=0)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+class Dataset(Base):
+    __tablename__="datasets"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    name: Mapped[str]=mapped_column(String(200))
+    description: Mapped[str]=mapped_column(Text, default="")
+    source_type: Mapped[str]=mapped_column(String(40), default="upload")
+    adapter: Mapped[str]=mapped_column(String(60), default="generic")
+    file_path: Mapped[str|None]=mapped_column(String(500))
+    file_size: Mapped[int]=mapped_column(Integer, default=0)
+    row_count: Mapped[int]=mapped_column(Integer, default=0)
+    column_count: Mapped[int]=mapped_column(Integer, default=0)
+    status: Mapped[str]=mapped_column(String(40), default="uploaded")
+    profile: Mapped[dict]=mapped_column(JSON, default=dict)
+    created_by: Mapped[str|None]=mapped_column(String(80))
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class ModelRun(Base):
+    __tablename__="model_runs"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    name: Mapped[str]=mapped_column(String(120))
+    version: Mapped[str]=mapped_column(String(80), unique=True)
+    algorithm: Mapped[str]=mapped_column(String(60), default="IsolationForest")
+    dataset_id: Mapped[int|None]=mapped_column(ForeignKey("datasets.id"))
+    artifact_path: Mapped[str]=mapped_column(String(500))
+    status: Mapped[str]=mapped_column(String(30), default="trained")
+    is_active: Mapped[bool]=mapped_column(Boolean, default=False, index=True)
+    training_rows: Mapped[int]=mapped_column(Integer, default=0)
+    features: Mapped[list]=mapped_column(JSON, default=list)
+    parameters: Mapped[dict]=mapped_column(JSON, default=dict)
+    metrics: Mapped[dict]=mapped_column(JSON, default=dict)
+    duration_seconds: Mapped[float]=mapped_column(Float, default=0)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class Notification(Base):
+    __tablename__="notifications"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    user_id: Mapped[int|None]=mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    title: Mapped[str]=mapped_column(String(200))
+    message: Mapped[str]=mapped_column(Text)
+    level: Mapped[str]=mapped_column(String(20), default="info")
+    read: Mapped[bool]=mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class AuditLog(Base):
+    __tablename__="audit_logs"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    actor: Mapped[str]=mapped_column(String(80), default="system", index=True)
+    action: Mapped[str]=mapped_column(String(100), index=True)
+    target_type: Mapped[str|None]=mapped_column(String(60))
+    target_id: Mapped[str|None]=mapped_column(String(80))
+    context: Mapped[dict]=mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class ReportRecord(Base):
+    __tablename__="reports"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    title: Mapped[str]=mapped_column(String(200))
+    report_type: Mapped[str]=mapped_column(String(50))
+    file_path: Mapped[str]=mapped_column(String(500))
+    generated_by: Mapped[str]=mapped_column(String(80))
+    parameters: Mapped[dict]=mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
+class AppSetting(Base):
+    __tablename__="app_settings"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    key: Mapped[str]=mapped_column(String(100), unique=True)
+    value: Mapped[dict]=mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
